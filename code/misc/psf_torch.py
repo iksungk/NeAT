@@ -2,36 +2,37 @@ import numpy as np
 import scipy
 import torch
 
-dtype = torch.cuda.FloatTensor
+dtype = torch.float32
 
 class PsfGenerator3D:
     # Adopted from https://github.com/maweigert
 
-    def __init__(self, psf_shape, units, lam_detection, n, na_exc, n_threads=4):
+    def __init__(self, psf_shape, units, lam_detection, n, na_exc, n_threads=4, device="cuda:0"):
         psf_shape = tuple(psf_shape)
         units = tuple(units)
 
         self.Nz, self.Ny, self.Nx = psf_shape
         self.dz, self.dy, self.dx = units
         
+        self.device = torch.device(device)
         self.na_exc = na_exc
         self.lam_detection = lam_detection
 
         self.n = n
         
-        kx = torch.fft.fftfreq(self.Nx, self.dx).type(dtype).cuda(0)
-        ky = torch.fft.fftfreq(self.Ny, self.dy).type(dtype).cuda(0)
+        kx = torch.fft.fftfreq(self.Nx, self.dx).to(device=self.device, dtype=dtype)
+        ky = torch.fft.fftfreq(self.Ny, self.dy).to(device=self.device, dtype=dtype)
 
         z = self.dz * (torch.arange(self.Nz) - self.Nz // 2)
-        z = z.type(dtype).cuda(0)
+        z = z.to(device=self.device, dtype=dtype)
 
         self.KZ3, self.KY3, self.KX3 = torch.meshgrid(z, ky, kx, indexing="ij")
         KR3 = torch.sqrt(self.KX3 ** 2 + self.KY3 ** 2)
 
         self.kcut = 1. * na_exc / self.lam_detection
-        self.kmask3 = (KR3 <= self.kcut).type(dtype).cuda(0)
+        self.kmask3 = (KR3 <= self.kcut).to(device=self.device, dtype=dtype)
 
-        H = torch.sqrt(1. * self.n ** 2 - KR3 ** 2 * lam_detection ** 2).type(dtype).cuda(0)
+        H = torch.sqrt(1. * self.n ** 2 - KR3 ** 2 * lam_detection ** 2).to(device=self.device, dtype=dtype)
 
         self._H = H
 
@@ -290,9 +291,9 @@ class PsfGenerator3D:
         
         for j in range(len(phi)):
             if not piston_tip_tilt:
-                _phase += phi[j] * self.zernike_polynomial(j+3, normalized).type(dtype).cuda(0) # 3 - 14
+                _phase += phi[j] * self.zernike_polynomial(j+3, normalized).to(device=self.device, dtype=dtype) # 3 - 14
             else:
-                _phase += phi[j] * self.zernike_polynomial(j, normalized).type(dtype).cuda(0) # 0 - 14
+                _phase += phi[j] * self.zernike_polynomial(j, normalized).to(device=self.device, dtype=dtype) # 0 - 14
 
         if mask:
             kmask2 = self.kmask2
@@ -307,32 +308,32 @@ class PsfGenerator3D:
             if Dx is not None:
                 _phase = torch.fft.fftshift(_phase)
                 _phase = torch.from_numpy(scipy.ndimage.shift(_phase.detach().cpu().numpy(), 
-                                                              shift=(0, Dx))).type(dtype).cuda(0)
+                                                              shift=(0, Dx))).to(device=self.device, dtype=dtype)
                 _phase = torch.fft.fftshift(_phase)
 
             if Dy is not None:
                 _phase = torch.fft.fftshift(_phase)
                 _phase = torch.from_numpy(scipy.ndimage.shift(_phase.detach().cpu().numpy(), 
-                                                              shift=(Dy, 0))).type(dtype).cuda(0)
+                                                              shift=(Dy, 0))).to(device=self.device, dtype=dtype)
                 _phase = torch.fft.fftshift(_phase)
 
             if theta is not None:
                 _phase = torch.fft.fftshift(_phase)
                 _phase = torch.from_numpy(scipy.ndimage.rotate(_phase.detach().cpu().numpy(),
                                                                angle=theta, 
-                                                               reshape=False)).type(dtype).cuda(0)
+                                                               reshape=False)).to(device=self.device, dtype=dtype)
                 _phase = torch.fft.fftshift(_phase)
 
             if Mx is not None and My is not None:
                 assert Mx >= 1 and My >= 1
                 _phase = torch.fft.fftshift(_phase)
-                _phase = torch.from_numpy(scipy.ndimage.zoom(_phase.detach().cpu().numpy(), (My, Mx))).type(dtype).cuda(0)
+                _phase = torch.from_numpy(scipy.ndimage.zoom(_phase.detach().cpu().numpy(), (My, Mx))).to(device=self.device, dtype=dtype)
                 _phase = _phase[_phase.shape[0]//2-self.Ny//2:_phase.shape[0]//2+self.Ny//2,
                                 _phase.shape[1]//2-self.Nx//2:_phase.shape[1]//2+self.Nx//2]
                 _phase = torch.fft.fftshift(_phase)
                                                      
             if Dz is not None:
-                Hdisp = torch.sqrt(1. * self.n ** 2 - self.KR2 ** 2 * self.lam_detection ** 2).type(dtype).cuda(0)       
+                Hdisp = torch.sqrt(1. * self.n ** 2 - self.KR2 ** 2 * self.lam_detection ** 2).to(device=self.device, dtype=dtype)
                 out_ind = torch.isnan(Hdisp)
                 kprop = torch.exp(-2.j * np.pi * Dz / self.lam_detection * Hdisp)
                 kprop[out_ind] = 0.
@@ -349,9 +350,9 @@ class PsfGenerator3D:
         
         for j in range(len(phi)):
             if not piston_tip_tilt:
-                _phase += phi[j] * self.zernike_polynomial(j+3, normalized).type(dtype).cuda(0) # 3 - 14
+                _phase += phi[j] * self.zernike_polynomial(j+3, normalized).to(device=self.device, dtype=dtype) # 3 - 14
             else:
-                _phase += phi[j] * self.zernike_polynomial(j, normalized).type(dtype).cuda(0) # 0 - 14
+                _phase += phi[j] * self.zernike_polynomial(j, normalized).to(device=self.device, dtype=dtype) # 0 - 14
 
         return self.kmask2 * _phase
 

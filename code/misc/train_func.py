@@ -23,11 +23,14 @@ def train(args,
           mode_num=3+4+5, 
           excluded_modes=[5,11,15],
           device_num=0,
-          freeze_psf=False):
+          freeze_psf=False,
+          device=None):
+
+    device = torch.device(f"cuda:{device_num}" if device is None else device)
     
     if args.pretraining_lp_sigma is not None:
         y_lp = gaussian_filter(im.copy(), args.pretraining_lp_sigma)
-        y = torch.from_numpy(y_lp).type(dtype).cuda(device_num).view(im.shape[0], im.shape[1], im.shape[2])
+        y = torch.from_numpy(y_lp).to(device=device, dtype=torch.float32).view(im.shape[0], im.shape[1], im.shape[2])
 
 
     INPUT_HEIGHT = y.shape[1]
@@ -38,14 +41,14 @@ def train(args,
                          units=(args.psf_dz, args.psf_dy, args.psf_dx), 
                          na_exc=args.na_exc, 
                          lam_detection=args.excitation_wavelength, 
-                         n=args.n_obj)
+                         n=args.n_obj, device=device)
 
-    coordinates = input_coord_2d(INPUT_WIDTH, INPUT_HEIGHT).cuda(device_num)
+    coordinates = input_coord_2d(INPUT_WIDTH, INPUT_HEIGHT).to(device)
 
     if args.encoding_option == 'radial':
         coordinates = radial_encoding(coordinates, 
                                       args.radial_encoding_angle, 
-                                      args.radial_encoding_depth).cuda(device_num).detach() 
+                                      args.radial_encoding_depth).detach()
 
     else:
         return
@@ -54,7 +57,7 @@ def train(args,
                  W = args.nerf_num_filters,
                  skips = args.nerf_skips, 
                  in_channels = coordinates.shape[-1], 
-                 out_channels = INPUT_DEPTH).cuda(device_num)
+                 out_channels = INPUT_DEPTH).to(device)
 
     
     """
@@ -133,13 +136,13 @@ def train(args,
     """
     print('Running - Learning step #2')
     y_pre = out_x_m.detach().cpu().numpy()
-    y = torch.from_numpy(im.copy()).type(dtype).cuda(device_num).view(im.shape[0], im.shape[1], im.shape[2])
+    y = torch.from_numpy(im.copy()).to(device=device, dtype=torch.float32).view(im.shape[0], im.shape[1], im.shape[2])
 
     if wf_init is None:
         net_ker = optimal_kernel(max_val = args.kernel_max_val, 
-                                 order_up_to = args.kernel_order_up_to) # 5e-2
+                                 order_up_to = args.kernel_order_up_to, device=device) # 5e-2
     else:
-        net_ker = optimal_kernel(init_value = wf_init)
+        net_ker = optimal_kernel(init_value = wf_init, device=device)
         
     wf_c = 2. if args.normalized else 1.
     
@@ -164,8 +167,11 @@ def train(args,
                                  args.opt_beta_2_lb)}]
 
     if args.adaptive_reg:
-        ar = adaptive_registration(y.shape[0], 
-                                   include_scalar=args.include_scalar).cuda(0)
+        # PyTorch 2.6 lacks the MPS backward kernel for grid_sample.
+        registration_device = torch.device('cpu') if device.type == 'mps' else device
+        registration_input = y.to(registration_device)
+        ar = adaptive_registration(y.shape[0],
+                                   include_scalar=args.include_scalar, device=registration_device)
         
         opt_config += [{'params':ar.parameters(), 
                         'lr':args.training_lr_ar, 
@@ -202,9 +208,10 @@ def train(args,
     for step in tqdm(range(args.training_num_iter)):
         if args.adaptive_reg:
             if args.include_scalar:
-                y_ar, As, S = ar(y)
+                y_ar, As, S = ar(registration_input)
             else:
-                y_ar, As = ar(y)
+                y_ar, As = ar(registration_input)
+            y_ar = y_ar.to(device)
 
         
         out_x = net_obj(coordinates)

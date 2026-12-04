@@ -98,10 +98,10 @@ def ssim_loss(img1, img2, return_cs = False):
 
     if return_cs:
         cs = (2 * sigma12 + C2) / torch.clamp(sigma1_sq + sigma2_sq + C2, min=1e-8, max=1e8)
-        return loss.type(dtype), cs
+        return loss.float(), cs
     
     else:
-        return loss.type(dtype)
+        return loss.float()
     
     
 def msssim_loss(img1, img2, levels=4):
@@ -259,7 +259,7 @@ def hybrid_loss(img1,
     else:
         loss = ssim_weight * ssim_loss(img1, pretraining_measurement_scalar * img2)
 
-    return loss.type(dtype)
+    return loss.float()
 
 
 def relative_l1_loss(img1, img2, pretraining_measurement_scalar, relative_mse_eps):

@@ -26,6 +26,22 @@ Core routine that takes a 3D image stack as input and outputs aberration and str
 - `na_exc`: excitation numerical aperture (NA)  
 - `sample_motion`: Boolean parameter for sample motion correction. True if sample motion correction is performed.
 
+Use `--device mps` on Apple Silicon with an MPS-enabled PyTorch installation, or `--device cpu` for CPU reconstruction. CUDA is the default. Device selection applies to `neat_learning.py`. When sample motion correction is enabled with MPS, the registration step runs on the CPU because PyTorch 2.6 lacks the MPS gradient for that operation.
+
+The example below uses Python 3.12 and PyTorch 2.6 to reconstruct a small crop from a bundled stack. Run it from the repository root.
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.6.0 torchvision==0.21.0 'numpy<2' \
+  matplotlib scipy h5py mrcfile tifffile pandas opencv-python-headless \
+  climage tqdm pillow scikit-learn scikit-image einops
+cd code
+python neat_learning.py --device mps -d custom_built_brain_slice \
+  --cnts 50 200 200 --dims 16 32 32 \
+  --psf_dx 0.086 --psf_dy 0.086 --psf_dz 0.2 --na_exc 1.1
+```
+
 **Expected outputs:**  
 - **`rec.h5`** — HDF5 file containing:  
   - `out_x_m`: estimated structure  

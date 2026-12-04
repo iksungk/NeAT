@@ -9,20 +9,20 @@ dtype = torch.cuda.FloatTensor
 
 
 class adaptive_registration(nn.Module):
-    def __init__(self, depth, include_scalar=False):
+    def __init__(self, depth, include_scalar=False, device="cuda:0"):
         super(adaptive_registration, self).__init__()
 
         self.depth = depth
-        self.A00 = torch.nn.Parameter(torch.ones(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.A01 = torch.nn.Parameter(torch.zeros(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.A02 = torch.nn.Parameter(torch.zeros(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.A10 = torch.nn.Parameter(torch.zeros(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.A11 = torch.nn.Parameter(torch.ones(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.A12 = torch.nn.Parameter(torch.zeros(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
+        self.A00 = torch.nn.Parameter(torch.ones(self.depth, 1, device=device, requires_grad = True)).float()
+        self.A01 = torch.nn.Parameter(torch.zeros(self.depth, 1, device=device, requires_grad = True)).float()
+        self.A02 = torch.nn.Parameter(torch.zeros(self.depth, 1, device=device, requires_grad = True)).float()
+        self.A10 = torch.nn.Parameter(torch.zeros(self.depth, 1, device=device, requires_grad = True)).float()
+        self.A11 = torch.nn.Parameter(torch.ones(self.depth, 1, device=device, requires_grad = True)).float()
+        self.A12 = torch.nn.Parameter(torch.zeros(self.depth, 1, device=device, requires_grad = True)).float()
 
         self.include_scalar = include_scalar
         if self.include_scalar:
-            self.S = torch.nn.Parameter(torch.ones(self.depth, 1, device = 'cuda:0', requires_grad = True)).type(dtype)
+            self.S = torch.nn.Parameter(torch.ones(self.depth, 1, device=device, requires_grad = True)).float()
 
     def forward(self, x):
         depth = self.depth
@@ -37,8 +37,8 @@ class adaptive_registration(nn.Module):
         if self.include_scalar:
             S = self.S
     
-        y = torch.zeros_like(x).cuda(0)
-        As = torch.zeros(depth, 2, 3).cuda(0)
+        y = torch.zeros_like(x)
+        As = x.new_zeros((depth, 2, 3))
         
         for num in range(depth):
             A = torch.cat((torch.cat((A00[num], A01[num], A02[num])).unsqueeze(0),
@@ -48,7 +48,7 @@ class adaptive_registration(nn.Module):
             _x = x[num].unsqueeze(0).unsqueeze(0)
             
             affine_mat = A.repeat(_x.shape[0],1,1)
-            grid = F.affine_grid(affine_mat, _x.size()).type(dtype)
+            grid = F.affine_grid(affine_mat, _x.size()).float()
 
             if self.include_scalar:
                 _x = F.grid_sample(_x, grid) * S[num]
@@ -63,20 +63,20 @@ class adaptive_registration(nn.Module):
             return y, As
 
 
-def get_affine_mat(Nx, Ny, tx, ty, theta, sx, sy):
+def get_affine_mat(Nx, Ny, tx, ty, theta, sx, sy, device="cuda:0"):
     # tx, ty: units in pixels; Convention: +tx: > (to right), +ty: V (to down).
     # theta: units in degrees; Convention: +theta: counter-clockwise.
     # sx, sy: Convention: sx, sy > 1: zoom.
     if isinstance(tx, float):
-        tx = torch.tensor(tx, requires_grad = False).cuda(0)
+        tx = torch.tensor(tx, requires_grad = False).to(device)
     if isinstance(ty, float):
-        ty = torch.tensor(ty, requires_grad = False).cuda(0)
+        ty = torch.tensor(ty, requires_grad = False).to(device)
     if isinstance(theta, float):
-        theta = torch.tensor(theta, requires_grad = False).cuda(0)
+        theta = torch.tensor(theta, requires_grad = False).to(device)
     if isinstance(sx, float):
-        sx = torch.tensor(sx, requires_grad = False).cuda(0)
+        sx = torch.tensor(sx, requires_grad = False).to(device)
     if isinstance(sy, float):
-        sy = torch.tensor(sy, requires_grad = False).cuda(0)
+        sy = torch.tensor(sy, requires_grad = False).to(device)
 
     tx = -2*tx/Nx
     ty = -2*ty/Ny
@@ -88,10 +88,10 @@ def get_affine_mat(Nx, Ny, tx, ty, theta, sx, sy):
     S = torch.sin(theta)
     
     return torch.tensor([[sx * C, -sx * S, sx * (tx * C - ty * S)],
-                         [sy * S, sy * C, sy * (tx * S + ty * C)]], requires_grad = False).cuda(0)
+                         [sy * S, sy * C, sy * (tx * S + ty * C)]], requires_grad = False).to(device)
 
 
-def affine_img(x, A, s=None, dtype=dtype):
+def affine_img(x, A, s=None, dtype=torch.float32):
     affine_mat = A.repeat(x.shape[0],1,1)
     grid = F.affine_grid(affine_mat, x.size()).type(dtype)
     x = F.grid_sample(x, grid)

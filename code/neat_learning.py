@@ -45,8 +45,6 @@ from torch.fft import fftn, ifftn, fftshift, ifftshift, rfftn, irfftn, rfft
 from torch.optim.lr_scheduler import CosineAnnealingLR, ExponentialLR
 
 
-dtype = torch.cuda.FloatTensor
-torch.backends.cudnn.benchmark = True
 
 gfp = custom_div_cmap(2**16-1, mincol='#000000', midcol = '#00FF00', maxcol='#FFFFFF')
 
@@ -58,6 +56,8 @@ green_hot = LinearSegmentedColormap.from_list('green_hot', cm_data)
 parser = argparse.ArgumentParser(description="Hyperparameters - tentative")
 
 parser.add_argument('--dataset', '-d', type=str, default='')
+parser.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda',
+                    help='PyTorch device to use for reconstruction (default: cuda)')
 parser.add_argument('--sample_motion', '-sm', type=bool, default=False)
 parser.add_argument('--feature_nominal_diameter', '-fnd', type=int, default=4)
 
@@ -143,6 +143,13 @@ parser.add_argument('--savgol_filter_z', type=bool, default=False)
 parser.add_argument('--lr_schedule', type=str, default='cosine')
 
 args = parser.parse_args()
+device = torch.device(args.device)
+if device.type == 'cuda':
+    if not torch.cuda.is_available():
+        parser.error("CUDA is unavailable. Select --device mps or --device cpu.")
+    torch.backends.cudnn.benchmark = True
+elif device.type == 'mps' and not torch.backends.mps.is_available():
+    parser.error("MPS is unavailable in this PyTorch environment. Select --device cpu.")
 
 
 """
@@ -289,7 +296,7 @@ results = train(args,
                 wf_init=None,
                 display_figures=True, 
                 save_files=True, 
-                device_num=0,
+                device=device,
                 freeze_psf=False)
 
 print("Results saved as rec.h5.")
@@ -305,13 +312,13 @@ def _generate_pattern(_wf_given, diff_limit = False):
                          units=(args.psf_dz, args.psf_dx, args.psf_dx), # um
                          na_exc=args.na_exc, 
                          lam_detection=args.excitation_wavelength, 
-                         n=args.n_obj) 
+                         n=args.n_obj, device=device)
 
     if diff_limit:
-        kmask = torch.fft.fftshift(psf.kmask2).cuda(0)
+        kmask = torch.fft.fftshift(psf.kmask2)
 
     else:
-        kmask = torch.ones_like(psf.kmask2).cuda(0)
+        kmask = torch.ones_like(psf.kmask2)
     
     k_vis = torch.zeros_like(psf.krho)
     
@@ -321,8 +328,8 @@ def _generate_pattern(_wf_given, diff_limit = False):
     k_vis = torch.fft.fftshift(k_vis)
     k_vis = torch.fliplr(k_vis)
     k_vis = torch.flipud(k_vis)
-    A = get_affine_mat(k_vis.shape[0], k_vis.shape[1], 0., 0., -2.75, 1., 1.)
-    k_vis = affine_img(k_vis.unsqueeze(0).unsqueeze(0), A)[0, 0].cuda(0).detach()
+    A = get_affine_mat(k_vis.shape[0], k_vis.shape[1], 0., 0., -2.75, 1., 1., device=device)
+    k_vis = affine_img(k_vis.unsqueeze(0).unsqueeze(0), A)[0, 0].detach()
     
     k_vis = (k_vis - (-np.pi)) / (2 * np.pi) * (255 - 0)
     k_vis = torch.remainder(k_vis * kmask, 255)

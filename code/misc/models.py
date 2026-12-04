@@ -39,14 +39,15 @@ class learnable_background_v2(nn.Module):
 
         self.init_val = init_val
         self.image_stack = image_stack
+        device = image_stack.device
         self.rank = rank
 
         # self.tz = torch.nn.Parameter(self.init_val * torch.rand((self.rank, self.image_stack.shape[0], 1, 1), device = 'cuda:0', requires_grad = True)).type(dtype)
         # self.ty = torch.nn.Parameter(self.init_val * torch.rand((self.rank, 1, self.image_stack.shape[1], 1), device = 'cuda:0', requires_grad = True)).type(dtype)
         # self.tx = torch.nn.Parameter(self.init_val * torch.rand((self.rank, 1, 1, self.image_stack.shape[2]), device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.tz = torch.nn.Parameter(torch.full((self.rank, self.image_stack.shape[0], 1, 1), self.init_val, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.ty = torch.nn.Parameter(torch.full((self.rank, 1, self.image_stack.shape[1], 1), self.init_val, device = 'cuda:0', requires_grad = True)).type(dtype)
-        self.tx = torch.nn.Parameter(torch.full((self.rank, 1, 1, self.image_stack.shape[2]), self.init_val, device = 'cuda:0', requires_grad = True)).type(dtype)
+        self.tz = torch.nn.Parameter(torch.full((self.rank, self.image_stack.shape[0], 1, 1), self.init_val, device=device, requires_grad = True)).float()
+        self.ty = torch.nn.Parameter(torch.full((self.rank, 1, self.image_stack.shape[1], 1), self.init_val, device=device, requires_grad = True)).float()
+        self.tx = torch.nn.Parameter(torch.full((self.rank, 1, 1, self.image_stack.shape[2]), self.init_val, device=device, requires_grad = True)).float()
 
     def forward(self):
         bck = self.tz * self.ty * self.tx
@@ -56,61 +57,61 @@ class learnable_background_v2(nn.Module):
     
     
 class optimal_kernel(nn.Module):
-    def __init__(self, max_val = 0.2, init_value = None, order_up_to = 5, piston_tip_tilt = False):
+    def __init__(self, max_val = 0.2, init_value = None, order_up_to = 5, piston_tip_tilt = False, device="cuda:0"):
         super(optimal_kernel, self).__init__()
         
         if init_value is None:
             if not piston_tip_tilt:
-                _k4 = torch.rand((1, ), device = 'cuda:0', requires_grad = True)
+                _k4 = torch.rand((1, ), device=device, requires_grad = True)
                 
             else:
-                _k4 = torch.rand((4, ), device = 'cuda:0', requires_grad = True)
+                _k4 = torch.rand((4, ), device=device, requires_grad = True)
                 
-            _k5 = torch.full((1, ), fill_value = 0.5, device = 'cuda:0', requires_grad = True)
+            _k5 = torch.full((1, ), fill_value = 0.5, device=device, requires_grad = True)
             
             if order_up_to == 3:
-                _k6_10 = torch.rand((5, ), device = 'cuda:0', requires_grad = True)
+                _k6_10 = torch.rand((5, ), device=device, requires_grad = True)
             
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_10), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_10), 0) - max_val).float()
                 
             elif order_up_to == 4:
-                _k6_15 = torch.rand((10, ), device = 'cuda:0', requires_grad = True)
+                _k6_15 = torch.rand((10, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_15), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_15), 0) - max_val).float()
                 
             elif order_up_to == 5:
-                _k6_21 = torch.rand((16, ), device = 'cuda:0', requires_grad = True)
+                _k6_21 = torch.rand((16, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_21), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_21), 0) - max_val).float()
                 
             elif order_up_to == 6:
-                _k6_28 = torch.rand((23, ), device = 'cuda:0', requires_grad = True)
+                _k6_28 = torch.rand((23, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_28), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_28), 0) - max_val).float()
                 
             elif order_up_to == 7:
-                _k6_36 = torch.rand((31, ), device = 'cuda:0', requires_grad = True)
+                _k6_36 = torch.rand((31, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_36), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_36), 0) - max_val).float()
                 
             elif order_up_to == 8:
-                _k6_45 = torch.rand((40, ), device = 'cuda:0', requires_grad = True)
+                _k6_45 = torch.rand((40, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_45), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_45), 0) - max_val).float()
                 
             elif order_up_to == 9:
-                _k6_55 = torch.rand((50, ), device = 'cuda:0', requires_grad = True)
+                _k6_55 = torch.rand((50, ), device=device, requires_grad = True)
 
-                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_55), 0) - max_val).type(dtype)
+                self.k = torch.nn.Parameter(2 * max_val * torch.cat((_k4, _k5, _k6_55), 0) - max_val).float()
             
         else:
             # self.k = torch.nn.parameter.Parameter(torch.tensor(init_value, device = 'cuda:0', requires_grad = True), requires_grad = True).type(dtype)
-            _k = init_value[0] * torch.ones((1, ), device = 'cuda:0', requires_grad = True)
+            _k = init_value[0] * torch.ones((1, ), device=device, requires_grad = True)
 
             for num in range(1, len(init_value)):
-                _k = torch.cat((_k, init_value[num] * torch.ones((1, ), device = 'cuda:0', requires_grad = True)))
+                _k = torch.cat((_k, init_value[num] * torch.ones((1, ), device=device, requires_grad = True)))
 
-            self.k = torch.nn.Parameter(_k).type(dtype)
+            self.k = torch.nn.Parameter(_k).float()
             
     def forward(self):
         return self.k
@@ -159,8 +160,8 @@ def input_coord_3d(image_width, image_height, image_depth):
 
 
 def radial_encoding(in_node, dia_digree, L_xy):
-    s = torch.sin(torch.arange(0, 180, dia_digree) * np.pi / 180).unsqueeze(-1).cuda(0)
-    c = torch.cos(torch.arange(0, 180, dia_digree) * np.pi / 180).unsqueeze(-1).cuda(0)
+    s = torch.sin(torch.arange(0, 180, dia_digree) * np.pi / 180).unsqueeze(-1).to(in_node.device)
+    c = torch.cos(torch.arange(0, 180, dia_digree) * np.pi / 180).unsqueeze(-1).to(in_node.device)
     
     fourier_mapping = torch.cat((s, c), axis = -1).T
     xy_freq = torch.matmul(in_node[:, :2], fourier_mapping)
